@@ -4,7 +4,7 @@ import json
 import os
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 BASE = "https://api.apify.com/v2"
 PRODUCTS = {
@@ -16,13 +16,21 @@ PRODUCTS = {
 PENDING = {"READY", "RUNNING", "TIMING-OUT", "ABORTING"}
 
 
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = build_opener(RejectRedirects())
+
+
 def request(token, path, body=None):
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     data = None
     if body is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode()
-    with urlopen(Request(BASE + path, data=data, headers=headers), timeout=20) as response:
+    with OPENER.open(Request(BASE + path, data=data, headers=headers), timeout=20) as response:
         return json.load(response)
 
 
