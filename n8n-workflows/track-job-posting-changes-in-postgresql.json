@@ -1,0 +1,611 @@
+{
+  "name": "Track Job Posting Changes and Hiring Signals in PostgreSQL with Apify",
+  "description": "Store Data Intelligence posting events in PostgreSQL with an atomic Changes cursor and an optional bounded Jobs Feed reference.",
+  "nodes": [
+    {
+      "name": "Start here",
+      "id": "c1a29d29-57e5-5e1b-9e5a-366b1a75f87a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -190
+      ],
+      "parameters": {
+        "content": "# Job Changes and Hiring Signals in PostgreSQL\n\n## How it works\nThis workflow runs the Data Intelligence Job Changes Actor and stores creation, update, removal and reopening events visible to the account. It keeps event IDs unique and saves the continuation cursor in the same PostgreSQL statement as the event batch. A separate optional Jobs Feed run writes a small reference sample to its own table, so historical events cannot replace snapshot data.\n\n## Setup\nApply the provided SQL schema to your own PostgreSQL database and select a PostgreSQL credential on each database node. Create an HTTP Header Auth credential with your Apify Authorization Bearer token and select it on the Apify HTTP nodes. Start manually while the workflow is inactive. Inspect the event table and checkpoint before enabling the daily schedule.\n\n## Customization\nLeave operation set to changes for incremental runs of up to 200 events. To collect a reference sample, set operation to reference for a manual run, then switch it back before enabling the schedule. A rejected cursor requires review. Handle data removal requests in application databases and exports. Consult the README for scope, cost and recovery.",
+        "width": 620,
+        "height": 590,
+        "color": 1
+      }
+    },
+    {
+      "name": "Choose Changes or Feed reference",
+      "id": "05127c11-ce08-5ddc-9965-db0e4b12abb4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const operation = 'changes'; // Set to 'reference' for a separate manual Feed sample, then switch back.\nif (!['changes', 'reference'].includes(operation)) throw new Error('Choose changes or reference.');\nreturn [{ json: { operation } }];"
+      }
+    },
+    {
+      "name": "Run manually",
+      "id": "b5f64800-481f-5988-ac8b-10b573504d99",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run daily at 08:00",
+      "id": "38457b40-d581-520e-a074-2acb1504df76",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read Changes checkpoint?",
+      "id": "cf8b3fed-4646-5944-873c-f3bbf808c8ba",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a964b6a4-69dd-5645-a99a-9ac32efd98b4",
+              "leftValue": "={{ $json.operation === 'changes' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Load saved Changes checkpoint",
+      "id": "30d6143b-0a00-5bfb-bcf2-85ec6e649340",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.cursor, COALESCE(c.revision, 0) AS revision\nFROM (VALUES ('job-changes')) AS stream(name)\nLEFT JOIN data_intelligence_n8n.change_checkpoint AS c ON c.stream = stream.name;",
+        "options": {}
+      }
+    },
+    {
+      "name": "Build Apify input",
+      "id": "6dc5b0c3-8b68-54b8-91e2-11a641f53b5e",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const operation = $('Choose Changes or Feed reference').first().json.operation;\nif (operation === 'reference') {\n  return [{ json: { actor: \"data-intelligence~jobs-feed-company-career-sites\", input: { maxItems: 50, limit: 50 }, operation } }];\n}\nconst { cursor, revision } = $input.first().json;\nconst input = { maxItems: 200, limit: 50 };\nif (cursor !== null) {\n  if (typeof cursor !== 'string' || !cursor.length || cursor.length > 1024) throw new Error('Invalid saved cursor. Review it before restarting.');\n  input.cursor = cursor;\n}\nif (!/^(0|[1-9][0-9]*)$/.test(String(revision))) throw new Error('Invalid checkpoint revision.');\nreturn [{ json: { actor: \"data-intelligence~job-changes-company-career-sites\", input, operation, revision: String(revision) } }];"
+      }
+    },
+    {
+      "name": "Start Apify Actor once",
+      "id": "60aef632-dded-5991-8fe3-77b49b82a6b9",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/actors/' + $json.actor + '/runs' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.input) }}"
+      }
+    },
+    {
+      "name": "Poll Apify run status",
+      "id": "141a7311-88b6-53dc-9707-48c928369ec3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/actor-runs/' + $('Start Apify Actor once').first().json.data.id + '?waitForFinish=10' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Check status and polling limit",
+      "id": "d7aa2ab1-3308-5b7a-ab84-60a16d448879",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = $('Start Apify Actor once').first().json.data?.id;\nif (!run || run.id !== id || !/^[A-Za-z0-9]+$/.test(id)) throw new Error('Unexpected Apify run response.');\nif (run.status === 'SUCCEEDED') {\n  if (!/^[A-Za-z0-9]+$/.test(run.defaultDatasetId ?? '')) throw new Error('Missing Apify Dataset ID.');\n  return [{ json: { succeeded: true, datasetId: run.defaultDatasetId, storeId: run.defaultKeyValueStoreId } }];\n}\nif (!['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'].includes(run.status)) {\n  throw new Error('Apify run ' + id + ' finished with ' + run.status + '. Inspect the run in Apify before replaying.');\n}\nif ($runIndex >= 11) throw new Error('Polling limit reached for Apify run ' + id + '. Check its status before replaying.');\nreturn [{ json: { succeeded: false } }];"
+      }
+    },
+    {
+      "name": "Actor succeeded?",
+      "id": "44a480b7-d009-5268-90ea-986b314d1e11",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "0e74def1-3a50-50d6-b7b1-8492398d14aa",
+              "leftValue": "={{ $json.succeeded }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Wait 2 seconds",
+      "id": "6c59e981-18e6-536f-bcd2-b5965a61484c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        215
+      ],
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "webhookId": "91ea68d8-0d65-57a9-92dd-59c1a0150e83"
+    },
+    {
+      "name": "Read completed run Dataset",
+      "id": "5164bcad-18be-53b2-931e-3c97a28049f2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/datasets/' + $json.datasetId + '/items?format=json&limit=' + $('Build Apify input').first().json.input.maxItems }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Apify run section",
+      "id": "c794d3cf-0f7a-539f-ab7e-9d842fec17f0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1090,
+        -140
+      ],
+      "parameters": {
+        "content": "## Start and verify the Actor\nOne paid start. Bounded status polling. Read results after success.",
+        "width": 1070,
+        "height": 100,
+        "color": 7
+      }
+    },
+    {
+      "name": "Changes Dataset?",
+      "id": "aea31fa3-b2a7-5c86-91df-97670f10bed4",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "ea219050-ee9c-57eb-8a69-4a12b07ebd6e",
+              "leftValue": "={{ $('Build Apify input').first().json.operation === 'changes' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Changes continuation checkpoint",
+      "id": "1f64c081-897f-51a7-a4cd-5b2f36eb03f7",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/key-value-stores/' + $('Check status and polling limit').last().json.storeId + '/records/OUTPUT' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Validate complete event batch and cursor",
+      "id": "09664a1b-3bf6-5159-9852-312c2894080b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Read completed run Dataset').first().json.body;\nconst cap = $('Build Apify input').first().json.input.maxItems;\nif (!Array.isArray(rows) || rows.length > cap) throw new Error('Unexpected Apify Dataset response.');\nconst seen = new Set();\nconst checkpoint = $input.first().json;\nif (checkpoint.stopReason === 'budget') {\n  throw new Error('Apify budget stopped this batch. No events or cursor will be written.');\n}\nif (!['complete', 'maxItems'].includes(checkpoint.stopReason) || checkpoint.savedEvents !== rows.length ||\n    typeof checkpoint.nextCursor !== 'string' || !checkpoint.nextCursor.length || checkpoint.nextCursor.length > 1024) {\n  throw new Error('Changes Dataset and checkpoint are inconsistent.');\n}\nfor (const event of rows) {\n  if (![event?.id, event?.job_id, event?.company_id].every(id => Number.isSafeInteger(id) && id > 0) ||\n      typeof event.event !== 'string' || !event.event || typeof event.occurred_at !== 'string' ||\n      Number.isNaN(Date.parse(event.occurred_at)) || !event.source || !Array.isArray(event.changed_fields) ||\n      !event.previous || !event.updated || seen.has(event.id)) {\n    throw new Error('Invalid or duplicate event in Changes Dataset.');\n  }\n  seen.add(event.id);\n}\nreturn [{ json: { revision: $('Build Apify input').first().json.revision, cursor: checkpoint.nextCursor, events: rows } }];"
+      }
+    },
+    {
+      "name": "Commit events and cursor atomically",
+      "id": "73675f96-8178-5565-a739-2d51303238ac",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM data_intelligence_n8n.apply_change_batch(\n    'job-changes', ($1::jsonb->>'revision')::bigint, $1::jsonb->>'cursor', $1::jsonb->'events'\n);",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      }
+    },
+    {
+      "name": "Validate bounded Feed reference",
+      "id": "b5cfa6d8-1fd8-5d14-9359-2838a84fd229",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        250
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Read completed run Dataset').first().json.body;\nconst cap = $('Build Apify input').first().json.input.maxItems;\nif (!Array.isArray(rows) || rows.length > cap) throw new Error('Unexpected Apify Dataset response.');\nconst seen = new Set();\nconst jobs = [];\nfor (const job of rows) {\n  if (![job?.id, job?.company?.id].every(id => Number.isSafeInteger(id) && id > 0)) {\n    throw new Error('Invalid job in Jobs Feed Dataset.');\n  }\n  if (seen.has(job.id)) continue;\n  seen.add(job.id);\n  jobs.push(job);\n}\nreturn [{ json: { jobs } }];"
+      }
+    },
+    {
+      "name": "Upsert reference jobs separately",
+      "id": "fd7a7eda-c5e7-5bdd-ae52-652cc4fd5beb",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2660,
+        250
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upserted AS (\n    INSERT INTO data_intelligence_n8n.feed_reference (job_id, company_id, job)\n    SELECT (j->>'id')::bigint, (j->'company'->>'id')::bigint, j\n    FROM jsonb_array_elements($1::jsonb->'jobs') AS jobs(j)\n    ON CONFLICT (job_id) DO UPDATE\n    SET company_id = EXCLUDED.company_id, job = EXCLUDED.job, observed_at = statement_timestamp()\n    RETURNING 1\n)\nSELECT count(*) AS reference_rows FROM upserted;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      }
+    },
+    {
+      "name": "PostgreSQL delivery section",
+      "id": "f4b39755-4889-5283-b48d-74eb25a5109f",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2190,
+        -140
+      ],
+      "parameters": {
+        "content": "## Store events and checkpoint\nCommit the full batch atomically. Keep the optional Feed reference in a separate table.",
+        "width": 920,
+        "height": 100,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Choose Changes or Feed reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run daily at 08:00": {
+      "main": [
+        [
+          {
+            "node": "Choose Changes or Feed reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Changes or Feed reference": {
+      "main": [
+        [
+          {
+            "node": "Read Changes checkpoint?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Changes checkpoint?": {
+      "main": [
+        [
+          {
+            "node": "Load saved Changes checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Apify input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load saved Changes checkpoint": {
+      "main": [
+        [
+          {
+            "node": "Build Apify input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Apify input": {
+      "main": [
+        [
+          {
+            "node": "Start Apify Actor once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Apify Actor once": {
+      "main": [
+        [
+          {
+            "node": "Poll Apify run status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Check status and polling limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check status and polling limit": {
+      "main": [
+        [
+          {
+            "node": "Actor succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actor succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Read completed run Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 2 seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 seconds": {
+      "main": [
+        [
+          {
+            "node": "Poll Apify run status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read completed run Dataset": {
+      "main": [
+        [
+          {
+            "node": "Changes Dataset?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Changes Dataset?": {
+      "main": [
+        [
+          {
+            "node": "Read Changes continuation checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate bounded Feed reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Changes continuation checkpoint": {
+      "main": [
+        [
+          {
+            "node": "Validate complete event batch and cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate complete event batch and cursor": {
+      "main": [
+        [
+          {
+            "node": "Commit events and cursor atomically",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate bounded Feed reference": {
+      "main": [
+        [
+          {
+            "node": "Upsert reference jobs separately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "executionTimeout": 420
+  },
+  "active": false
+}

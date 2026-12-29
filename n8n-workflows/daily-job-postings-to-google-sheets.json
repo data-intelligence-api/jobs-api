@@ -1,0 +1,690 @@
+{
+  "name": "Daily Job Postings to Google Sheets with Apify",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily Job Postings to Google Sheets with Apify\n\n### How it works\n\nRun manually or daily at 08:00 UTC to export newly detected job postings from the Data Intelligence Latest Job Postings Actor. The workflow starts one Apify run, checks for success, reads the Dataset and updates Google Sheets by `job_id`. An empty Dataset produces a normal summary. Reaching the configured cap can mean more matches are available.\n\n### Setup\n\nSelect your Apify HTTP Header Auth credential on **Post to Apify Actor**, **Check Apify Run Status** and **Fetch Completed Dataset**. Use `Authorization` with `Bearer <your Apify token>`. The Actor is already selected. In **Upsert Google Sheets by Job ID**, connect Google Sheets and select a spreadsheet and worksheet with the headers listed in the README. Run **Manual Trigger Execution** before activating **Daily 8AM Trigger**.\n\n### Customization\n\nEdit `country`, `title`, `window` or `maxItems` in **Prepare Apify API Input**. Country and title are optional. The defaults are US, any title, 24h and 100 results. The window supports 24h, 7d or 30d and uses first detection. Keep one writer per sheet and apply confirmed data-removal requests to your stored rows and exports.",
+        "width": 480,
+        "height": 864
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        -176
+      ],
+      "id": "78b0a5b1-f7bc-4607-9479-b20f29167383",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Schedule and filters\n\n**Manual Trigger Execution** and **Daily 8AM Trigger** lead to **Prepare Apify API Input**. Set country, title, date window and maximum results there.",
+        "width": 416,
+        "height": 512,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -160
+      ],
+      "id": "75454ad0-cc86-4412-b37c-29bfefaf0e19",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Start the Actor\n\n**Post to Apify Actor** starts the Data Intelligence Latest Job Postings Actor once. Check Apify before repeating an execution with an ambiguous launch error.",
+        "width": 240,
+        "height": 336,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        416,
+        -176
+      ],
+      "id": "d117c86f-7c18-4d79-8e24-c336be96a568",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Wait for success\n\n**Check Apify Run Status**, **Verify Run Completion** and **If Actor Succeeded** control bounded polling. **Pause 2 Seconds** spaces out checks.",
+        "width": 640,
+        "height": 512,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        688,
+        -128
+      ],
+      "id": "0782ac87-8c5d-4dab-9054-c15bb27cc51d",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Prepare worksheet rows\n\n**Fetch Completed Dataset** reads results after success. **Process and Protect Data** normalizes rows and escapes formula-like text. **Check Jobs to Write** routes empty results to the summary.",
+        "width": 640,
+        "height": 320,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        -160
+      ],
+      "id": "1fdc6260-b1a2-4b38-b61a-216631c46207",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## Write to the worksheet\n\n**Structure Job Items** passes one item per job to **Upsert Google Sheets by Job ID**, which writes values as RAW and matches on `job_id`.",
+        "width": 416,
+        "height": 320,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        -160
+      ],
+      "id": "dde07c64-07d0-48b3-846e-c62e95684ac3",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## Read the execution summary\n\n**Log Truncated Rows and Report** reports the number of rows written, a normal empty result, or a possible truncation when the result cap was reached.",
+        "width": 240,
+        "height": 368,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2480,
+        -80
+      ],
+      "id": "f27ea8fe-b3fd-4b03-ae69-d69f2c387f03",
+      "name": "Sticky Note6"
+    },
+    {
+      "id": "307e7984-b8a1-5079-9e94-fa345a894c51",
+      "name": "Prepare Apify API Input",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const country = 'US';  // Two-letter country code, or blank to omit\nconst title = '';      // Optional title filter\nconst window = '24h';  // 24h, 7d, or 30d\nconst maxItems = 100;\nif (!Number.isSafeInteger(maxItems) || maxItems < 1 || maxItems > 10000) {\n  throw new Error('maxItems must be between 1 and 10000.');\n}\nif (!['24h', '7d', '30d'].includes(window)) throw new Error('Invalid Fresh Jobs window.');\nconst input = { date_basis: 'first_seen', window, maxItems, limit: Math.min(maxItems, 50) };\nif (country.trim()) input.country = country.trim().toUpperCase();\nif (title.trim()) input.title = title.trim();\nreturn [{ json: { actor: \"data-intelligence~latest-job-postings-company-career-sites\", input } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "829dc7b4-fd83-59e9-a266-cb9dfb6230b7",
+      "name": "Manual Trigger Execution",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "typeVersion": 1
+    },
+    {
+      "id": "ead18b2f-89ba-5184-b60b-92b6f4438182",
+      "name": "Daily 8AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "04558c29-a22c-5b06-bc26-1edb4bdd0131",
+      "name": "Post to Apify Actor",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/actors/' + $json.actor + '/runs' }}",
+        "method": "POST",
+        "options": {
+          "timeout": 20000
+        },
+        "jsonBody": "={{ JSON.stringify($json.input) }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "925b82f8-ff05-5775-8ab4-31f4637e86d8",
+      "name": "Check Apify Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "maxTries": 2,
+      "position": [
+        736,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/actor-runs/' + $('Post to Apify Actor').first().json.data.id + '?waitForFinish=10' }}",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "retryOnFail": true,
+      "typeVersion": 4.2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "fc95ce42-5503-561b-9781-eb04b956754b",
+      "name": "Verify Run Completion",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        944,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = $('Post to Apify Actor').first().json.data?.id;\nif (!run || run.id !== id || !/^[A-Za-z0-9]+$/.test(id)) throw new Error('Unexpected Apify run response.');\nif (run.status === 'SUCCEEDED') {\n  if (!/^[A-Za-z0-9]+$/.test(run.defaultDatasetId ?? '')) throw new Error('Missing Apify Dataset ID.');\n  return [{ json: { succeeded: true, datasetId: run.defaultDatasetId, storeId: run.defaultKeyValueStoreId } }];\n}\nif (!['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'].includes(run.status)) {\n  throw new Error('Apify run ' + id + ' finished with ' + run.status + '. Inspect the run in Apify before replaying.');\n}\nif ($runIndex >= 11) throw new Error('Polling limit reached for Apify run ' + id + '. Check its status before replaying.');\nreturn [{ json: { succeeded: false } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "d4dec1ad-4330-5a15-9e67-e84b11e8a159",
+      "name": "If Actor Succeeded",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1168,
+        0
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "0e74def1-3a50-50d6-b7b1-8492398d14aa",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.succeeded }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "b3f3e334-1385-5d33-9695-fedff6e6b203",
+      "name": "Pause 2 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        1168,
+        208
+      ],
+      "webhookId": "0a5348b3-8eec-5bb7-9717-d7975c55e299",
+      "parameters": {
+        "unit": "seconds",
+        "amount": 2
+      },
+      "typeVersion": 1.1
+    },
+    {
+      "id": "8ce8b3ee-ea94-5651-a581-d75dc54ce012",
+      "name": "Fetch Completed Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "maxTries": 2,
+      "position": [
+        1408,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/datasets/' + $json.datasetId + '/items?format=json&limit=' + $('Prepare Apify API Input').first().json.input.maxItems }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "retryOnFail": true,
+      "typeVersion": 4.2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "574115f9-a771-5ed6-bd79-fe8b7e0142a0",
+      "name": "Process and Protect Data",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1632,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Fetch Completed Dataset').first().json.body;\nconst cap = $('Prepare Apify API Input').first().json.input.maxItems;\nif (!Array.isArray(rows) || rows.length > cap) throw new Error('Unexpected Apify Dataset response.');\nconst seen = new Set();\n// RAW prevents evaluation in Sheets. Escape formula-like strings for copied or exported cells too.\nconst cell = (value) => {\n  const text = String(value ?? '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 4000);\n  return /^[\\s\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[=+@-]/u.test(text) ? \"'\" + text : text;\n};\nconst rowsOut = [];\nfor (const j of rows) {\n  if (!Number.isSafeInteger(j?.id) || j.id < 1 || typeof j.title !== 'string') {\n    throw new Error('Invalid job in Fresh Jobs Dataset.');\n  }\n  if (seen.has(j.id)) continue;\n  seen.add(j.id);\n  rowsOut.push({\n    job_id: String(j.id), title: cell(j.title), company: cell(j.company?.name), department: cell(j.department),\n    locations: cell((j.locations ?? []).map(l => l.raw || [l.city, l.region, l.country].filter(Boolean).join(', ')).filter(Boolean).join(' | ')),\n    workplace: cell(j.workplace), employment: cell(j.employment), published_at: cell(j.published_at),\n    first_seen_at: cell(j.first_seen_at), ats: cell(j.source?.provider), job_url: cell(j.job_url), apply_url: cell(j.apply_url),\n  });\n}\nreturn [{ json: { rows: rowsOut, received: rows.length, limitReached: rows.length >= cap } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b52d9c98-0401-580e-b07c-ab8bc0c6a813",
+      "name": "Check Jobs to Write",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1840,
+        0
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "936457e9-f7b4-5651-b4fb-bc7ad6215f17",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.rows.length > 0 }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "eb76172b-e043-5fea-bb7e-1ba0da7f9698",
+      "name": "Structure Job Items",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2080,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $json.rows.map(json => ({ json }));"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "5fc8d5cc-be78-52ab-a2a6-97ef9d0985f0",
+      "name": "Upsert Google Sheets by Job ID",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        2304,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "value": {
+            "ats": "={{ $json.ats }}",
+            "title": "={{ $json.title }}",
+            "job_id": "={{ $json.job_id }}",
+            "company": "={{ $json.company }}",
+            "job_url": "={{ $json.job_url }}",
+            "apply_url": "={{ $json.apply_url }}",
+            "locations": "={{ $json.locations }}",
+            "workplace": "={{ $json.workplace }}",
+            "department": "={{ $json.department }}",
+            "employment": "={{ $json.employment }}",
+            "published_at": "={{ $json.published_at }}",
+            "first_seen_at": "={{ $json.first_seen_at }}"
+          },
+          "schema": [
+            {
+              "id": "job_id",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "job_id",
+              "defaultMatch": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "title",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "company",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "department",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "department",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "locations",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "locations",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workplace",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "workplace",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employment",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "employment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "published_at",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "published_at",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_seen_at",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "first_seen_at",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ats",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "ats",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_url",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "job_url",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "apply_url",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "apply_url",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "job_id"
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "operation": "appendOrUpdate",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_SPREADSHEET_ID"
+        }
+      },
+      "typeVersion": 4.7,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1875054c-4040-54c2-936b-880080bf2050",
+      "name": "Log Truncated Rows and Report",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2528,
+        112
+      ],
+      "parameters": {
+        "jsCode": "const result = $('Process and Protect Data').first().json;\nreturn [{ json: { received: result.received, upserted: result.rows.length, limitReached: result.limitReached,\n  message: result.limitReached\n    ? 'Result limit reached. More matching postings may exist.'\n    : result.rows.length ? 'Google Sheets upsert completed.' : 'No matching jobs in this window.' } }];"
+      },
+      "typeVersion": 2
+    }
+  ],
+  "active": false,
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1",
+    "executionTimeout": 420
+  },
+  "connections": {
+    "Manual Trigger Execution": {
+      "main": [
+        [
+          {
+            "node": "Prepare Apify API Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Jobs to Write": {
+      "main": [
+        [
+          {
+            "node": "Structure Job Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Truncated Rows and Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 2 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Check Apify Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Actor Succeeded": {
+      "main": [
+        [
+          {
+            "node": "Fetch Completed Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pause 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Apify API Input": {
+      "main": [
+        [
+          {
+            "node": "Post to Apify Actor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Apify API Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Apify Run Status": {
+      "main": [
+        [
+          {
+            "node": "Verify Run Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Apify Actor": {
+      "main": [
+        [
+          {
+            "node": "Check Apify Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structure Job Items": {
+      "main": [
+        [
+          {
+            "node": "Upsert Google Sheets by Job ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Completed Dataset": {
+      "main": [
+        [
+          {
+            "node": "Process and Protect Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Run Completion": {
+      "main": [
+        [
+          {
+            "node": "If Actor Succeeded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process and Protect Data": {
+      "main": [
+        [
+          {
+            "node": "Check Jobs to Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Google Sheets by Job ID": {
+      "main": [
+        [
+          {
+            "node": "Log Truncated Rows and Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "description": "Build a daily Google Sheets job feed with newly detected vacancies from Data Intelligence. Update rows by job ID."
+}

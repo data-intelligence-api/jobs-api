@@ -1,0 +1,27 @@
+# Data Intelligence Jobs API
+
+> Structured company career-site postings and hiring signals for job boards, labor market analysis and recruitment automation.
+
+Stable job IDs identify vacancies. Job Changes event IDs identify posting events. First seen is the date Data Intelligence detected a posting. Remote classification does not convey hiring eligibility. Availability and permitted fields vary by source.
+
+## Product documentation
+- [Latest Job Postings](docs/fresh-jobs.md): Find newly detected or recently published vacancies. [Public Apify Actor](https://apify.com/data-intelligence/latest-job-postings-company-career-sites).
+- [Jobs Feed](docs/jobs-feed.md): Search active listings by keyword, title, company and other supported filters. [Public Apify Actor](https://apify.com/data-intelligence/jobs-feed-company-career-sites).
+- [Remote Jobs](docs/remote-jobs.md): Find active or recent remote job listings. [Public Apify Actor](https://apify.com/data-intelligence/remote-jobs-company-career-sites).
+- [Job Changes](docs/job-changes.md): Track visible posting events and resume from a cursor. [Public Apify Actor](https://apify.com/data-intelligence/job-changes-company-career-sites).
+
+## Integration
+
+- [Latest Job Postings on RapidAPI](https://rapidapi.com/data-intelligence-apis-dihub/api/latest-job-postings-company-career-sites): only Fresh Jobs is offered on this listing.
+- [Published Apify Tasks](docs/apify-tasks.md): three presets per Actor.
+- [n8n workflows](n8n-workflows/README.md): inactive templates for import into n8n.
+- [Python example](examples/python/run_actor.py): start a run, wait for success, then read the Dataset.
+- [JavaScript example](examples/javascript/run-actor.mjs): run a product with the public Apify API.
+- [curl example](examples/curl/run-actor.sh): request Dataset items and a Changes checkpoint.
+
+## Terms and support
+
+- [Terms of Use](TERMS-OF-USE.md): source attribution and usage.
+- [Data Removal Policy](DATA-REMOVAL-POLICY.md): correction, removal and opt-out requests.
+- [Data-use conditions](DATA-USE.md): rights for data and posting content.
+- [Security](SECURITY.md): vulnerability reporting.

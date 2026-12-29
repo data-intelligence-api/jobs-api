@@ -1,0 +1,9 @@
+# Terms of Use Addendum — Career Data
+
+Data Intelligence makes structured career data available through its services. Source material includes public employer career sites and applicant tracking system feeds. We normalize fields, identify duplicate records and may derive additional metadata. Field availability and update frequency vary by source. Check the original listing before relying on details such as pay, eligibility or application deadlines.
+
+Original postings, employer names, marks and other source materials remain subject to the rights of their respective holders. Data Intelligence retains rights in its own service and software. Ownership of the original postings remains with the applicable rights holders. We grant no rights on behalf of employers or platforms. Public access to a posting is separate from permission to redistribute it. Access through our service remains subject to applicable source rules and the scope agreed for the service.
+
+When displaying a listing, keep the original posting link and source attribution where provided, preserve material context and direct applicants to the original application link. Do not represent yourself as the original employer or change the meaning of the listing. Follow any notified source-specific restrictions.
+
+For support, contact [dataintelligence.support@gmail.com](mailto:dataintelligence.support@gmail.com). For a correction, removal or opt-out, use the email subject **Data Removal Request** and follow the Data Removal Policy accompanying this listing. When Data Intelligence sends a removal notice for data you received, stop displaying or redistributing the affected records and remove controlled copies as required by the notice and applicable obligations. Apply the notice to cached and exported data. Contact us through the same case if you need to reconcile a backup or a downstream copy.
